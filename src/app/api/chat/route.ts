@@ -83,6 +83,9 @@ export async function POST(request: Request) {
     messages: await convertToModelMessages(history),
     tools: coachTools,
     stopWhen: isStepCount(8),
+    telemetry: {
+      functionId: "coach-chat",
+    },
     onError({ error }) {
       console.error("[chat] streaming error:", error);
     },
