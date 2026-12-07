@@ -8,7 +8,6 @@ import {
   getMessages,
   getMostRecentSession,
   getSession,
-  listGoals,
   createGoal,
   updateGoal,
   updateGoalStatus,
@@ -38,13 +37,6 @@ function formatTranscript(
  * emit `null` for unset optionals, and validation must not reject that.
  */
 export const coachToolInputSchemas = {
-  list_goals: z.object({
-    status: z
-      .enum(["active", "completed"])
-      .nullish()
-      .describe("Filter by goal status. Omit for all goals."),
-  }),
-
   create_goal: z.object({
     title: z.string().describe("Goal title"),
     description: z
@@ -77,24 +69,6 @@ export const coachToolInputSchemas = {
 } as const;
 
 export const coachTools = {
-  list_goals: tool({
-    description:
-      "Fetch the user's current goals. Returns active goals unless a status filter is specified.",
-    inputSchema: zodSchema(coachToolInputSchemas.list_goals),
-    execute: async (input) => {
-      const goals = listGoals(input.status ?? "active");
-      if (goals.length === 0) {
-        return "No goals found.";
-      }
-      return goals
-        .map(
-          (g) =>
-            `- [${g.status}] ${g.id}: ${g.title}${g.description ? ` — ${g.description}` : ""}`,
-        )
-        .join("\n");
-    },
-  }),
-
   create_goal: tool({
     description:
       "Create a new goal for the user. Use when they commit to something new.",

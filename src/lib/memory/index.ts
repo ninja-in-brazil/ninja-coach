@@ -15,6 +15,7 @@ import {
   getMessages,
   getMostRecentSession,
   getSession,
+  listGoals,
 } from "../db/queries";
 import {
   summaries,
@@ -172,6 +173,18 @@ export async function buildContext(
   if (recap) {
     sections.push(`Since last session:\n${recap}`);
   }
+
+  const activeGoals = listGoals("active");
+  const goalsSection =
+    activeGoals.length === 0
+      ? "Active goals:\nNo active goals."
+      : `Active goals:\n${activeGoals
+          .map(
+            (g) =>
+              `- ${g.id}: ${g.title}${g.description ? ` — ${g.description}` : ""}`,
+          )
+          .join("\n")}`;
+  sections.push(goalsSection);
 
   return { system: sections.join("\n\n"), window };
 }

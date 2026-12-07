@@ -75,7 +75,7 @@ async function main() {
     // 2. Coach tools are defined.
     const { coachTools, coachToolInputSchemas } = await import("../src/lib/tools");
     const toolNames = Object.keys(coachTools);
-    assert.ok(toolNames.includes("list_goals"), "missing list_goals tool");
+    assert.ok(!toolNames.includes("list_goals"), "list_goals tool should be removed");
     assert.ok(toolNames.includes("create_goal"), "missing create_goal tool");
     assert.ok(toolNames.includes("update_goal"), "missing update_goal tool");
     assert.ok(toolNames.includes("complete_goal"), "missing complete_goal tool");
@@ -103,7 +103,6 @@ async function main() {
       assert.ok(!schema.safeParse(input).success, `schema should reject: ${note}`);
     };
 
-    acceptsNull(coachToolInputSchemas.list_goals, { status: null }, "list_goals.status");
     acceptsNull(
       coachToolInputSchemas.create_goal,
       { title: "x", description: null },

@@ -99,8 +99,12 @@ async function main() {
       "persona should not mention get_session_summary tool",
     );
     assert.ok(
-      /list_goals/i.test(dailyCtx.system),
-      "persona should mention list_goals tool",
+      !/list_goals/i.test(dailyCtx.system),
+      "persona should not mention list_goals tool",
+    );
+    assert.ok(
+      dailyCtx.system.includes("Active goals:\n"),
+      "daily context should preload active goals",
     );
     assert.ok(
       !/list_todos|create_todo|update_todo|remove_todo/i.test(dailyCtx.system),

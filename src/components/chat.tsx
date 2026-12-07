@@ -23,7 +23,6 @@ function ToolIndicator({ part }: { part: UIMessage["parts"][number] }) {
 
   const loadingLabels: Record<string, string> = {
     search_memory: "Searching memory",
-    list_goals: "Loading goals",
     create_goal: "Creating goal",
     update_goal: "Updating goal",
     complete_goal: "Completing goal",
@@ -70,20 +69,6 @@ function formatToolOutput(
   if (output == null) return null;
   const text = typeof output === "string" ? output : String(output);
   if (!text.trim()) return null;
-
-  if (name === "list_goals") {
-    if (text === "No goals found.") return "No goals found";
-    const titles = text
-      .split("\n")
-      .filter((l) => l.startsWith("- "))
-      .map((l) => {
-        const match = l.match(/^- \[[^\]]+\] [^:]+: (.+?)(?:\s*—.*)?$/);
-        return match?.[1] ?? l.replace(/^- \[[^\]]+\] [^:]+: /, "");
-      });
-    if (titles.length === 0) return null;
-    const label = titles.length === 1 ? "goal" : "goals";
-    return `${titles.length} ${label}: ${titles.join(", ")}`;
-  }
 
   if (name === "create_goal") {
     const match = text.match(/^Created goal: (.+?) \(id:/);
