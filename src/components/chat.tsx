@@ -9,6 +9,7 @@ import remarkGfm from "remark-gfm";
 
 import { SessionBadge } from "@/components/session-badge";
 import { formatDate, isSameDay } from "@/lib/format";
+import { useHasActiveGoals } from "@/lib/goals/use-has-active-goals";
 import type { Session } from "@/lib/db/schema";
 
 interface ChatProps {
@@ -108,6 +109,8 @@ export function Chat({
   session: initialSession,
   initialMessages,
 }: ChatProps) {
+  const { hasActiveGoals, isLoading: isLoadingGoals } = useHasActiveGoals();
+  const dailyDisabled = !isLoadingGoals && !hasActiveGoals;
   const [session, setSession] = useState(initialSession);
   const searchParams = useSearchParams();
   const autostartHandled = useRef(false);
@@ -226,7 +229,12 @@ export function Chat({
               <button
                 type="button"
                 onClick={() => handleStartCheckIn("daily_checkin", "Daily check-in")}
-                disabled={isWorking}
+                disabled={isWorking || dailyDisabled}
+                title={
+                  dailyDisabled
+                    ? "Create at least one active goal in a weekly check-in first"
+                    : undefined
+                }
                 className="w-full sm:w-auto cursor-pointer rounded-xl bg-zinc-900 px-4 py-2.5 text-sm font-medium text-white shadow-xs hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-200"
               >
                 Start daily check-in
@@ -240,6 +248,11 @@ export function Chat({
                 Start weekly check-in
               </button>
             </div>
+            {dailyDisabled && (
+              <p className="mt-3 text-xs text-zinc-500 dark:text-zinc-400">
+                Daily check-ins require at least one active goal. Start a weekly check-in to set your goals first.
+              </p>
+            )}
           </div>
         )}
         {messages.map((message) => {
