@@ -7,9 +7,8 @@ import { eq } from "drizzle-orm";
 
 import { getModel } from "../ai";
 import {
-  COACH_PERSONA,
-  DAILY_CHECKING_STRUCTURE,
-  WEEKLY_CHECKING_STRUCTURE,
+  DAILY_CHECKIN_PROMPT,
+  WEEKLY_CHECKIN_PROMPT,
 } from "../coach/persona";
 import { db } from "../db";
 import {
@@ -159,12 +158,14 @@ export async function buildContext(
   const session = getSession(sessionId);
   const window = getMessages(sessionId);
 
-  const sections = [COACH_PERSONA];
+  const sections: string[] = [];
 
   if (session?.kind === "weekly_checkin") {
-    sections.push(WEEKLY_CHECKING_STRUCTURE);
+    sections.push(WEEKLY_CHECKIN_PROMPT);
   } else if (session?.kind === "daily_checkin") {
-    sections.push(DAILY_CHECKING_STRUCTURE);
+    sections.push(DAILY_CHECKIN_PROMPT);
+  } else {
+    throw new Error(`Unsupported or missing session kind: ${session?.kind}`);
   }
 
   const recap = await lastSessionRecap(sessionId, options);

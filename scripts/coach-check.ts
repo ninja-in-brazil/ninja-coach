@@ -35,9 +35,8 @@ async function main() {
 
     // Import after DATABASE_PATH is set so the singleton picks up the temp DB.
     const {
-      COACH_PERSONA,
-      WEEKLY_CHECKING_STRUCTURE,
-      DAILY_CHECKING_STRUCTURE,
+      WEEKLY_CHECKIN_PROMPT,
+      DAILY_CHECKIN_PROMPT,
     } = await import("../src/lib/coach/persona");
     const { buildContext } = await import("../src/lib/memory");
     const {
@@ -55,17 +54,17 @@ async function main() {
     });
     assert.equal(weeklySession.kind, "weekly_checkin");
 
-    // 2. Weekly check-in structure injected; no recap while nothing has history.
+    // 2. Weekly check-in prompt injected; no recap while nothing has history.
     const soloCtx = await buildContext(weeklySession.id);
-    assert.ok(soloCtx.system.includes(WEEKLY_CHECKING_STRUCTURE));
+    assert.ok(soloCtx.system.includes(WEEKLY_CHECKIN_PROMPT));
     assert.ok(!soloCtx.system.includes("Since last session"));
-    console.log("[ok] weekly check-in structure injected, no empty recap");
+    console.log("[ok] weekly check-in prompt injected, no empty recap");
 
-    // 3. Daily check-in structure injected; no recap while nothing has history.
+    // 3. Daily check-in prompt injected; no recap while nothing has history.
     const soloDailyCtx = await buildContext(dailySession.id);
-    assert.ok(soloDailyCtx.system.includes(DAILY_CHECKING_STRUCTURE));
+    assert.ok(soloDailyCtx.system.includes(DAILY_CHECKIN_PROMPT));
     assert.ok(!soloDailyCtx.system.includes("Since last session"));
-    console.log("[ok] daily check-in structure injected, no empty recap");
+    console.log("[ok] daily check-in prompt injected, no empty recap");
 
     // getMostRecentSession excludes the current one and picks latest activity.
     addMessage({
@@ -83,11 +82,14 @@ async function main() {
       content: "Just checking in about my day.",
     });
     const dailyCtx = await buildContext(dailySession.id);
-    assert.ok(dailyCtx.system.startsWith(COACH_PERSONA));
+    assert.ok(dailyCtx.system.startsWith(DAILY_CHECKIN_PROMPT));
     assert.ok(/ask good questions/i.test(dailyCtx.system));
     assert.ok(/unprompted/i.test(dailyCtx.system));
-    assert.ok(!dailyCtx.system.includes(WEEKLY_CHECKING_STRUCTURE));
-    assert.ok(dailyCtx.system.includes(DAILY_CHECKING_STRUCTURE));
+    assert.ok(!dailyCtx.system.includes(WEEKLY_CHECKIN_PROMPT));
+    assert.ok(
+      !/create_goal|update_goal|complete_goal|delete_goal/i.test(dailyCtx.system),
+      "daily prompt should not mention goal mutation tools",
+    );
     assert.ok(
       !/search_memory/i.test(dailyCtx.system),
       "persona should not mention search_memory tool",
@@ -173,11 +175,11 @@ async function main() {
       "wins, misses",
     ] as const) {
       assert.ok(
-        WEEKLY_CHECKING_STRUCTURE.toLowerCase().includes(part),
-        `weekly structure missing "${part}"`,
+        WEEKLY_CHECKIN_PROMPT.toLowerCase().includes(part),
+        `weekly prompt missing "${part}"`,
       );
     }
-    assert.match(WEEKLY_CHECKING_STRUCTURE, /one question per message/i);
+    assert.match(WEEKLY_CHECKIN_PROMPT, /one question per message/i);
 
     for (const part of [
       "top priorities",
@@ -185,12 +187,19 @@ async function main() {
       "commitments for today",
     ] as const) {
       assert.ok(
-        DAILY_CHECKING_STRUCTURE.toLowerCase().includes(part),
-        `daily structure missing "${part}"`,
+        DAILY_CHECKIN_PROMPT.toLowerCase().includes(part),
+        `daily prompt missing "${part}"`,
       );
     }
-    assert.match(DAILY_CHECKING_STRUCTURE, /one question per message/i);
-    console.log("[ok] check-in structures verified");
+    assert.match(DAILY_CHECKIN_PROMPT, /one question per message/i);
+    console.log("[ok] check-in prompts verified");
+
+    // 8. Missing/unknown session kind throws.
+    await assert.rejects(
+      () => buildContext("nonexistent-session-id"),
+      /Unsupported or missing session kind/,
+    );
+    console.log("[ok] missing session kind throws");
 
     console.log("\nCoach check passed.");
   } finally {
