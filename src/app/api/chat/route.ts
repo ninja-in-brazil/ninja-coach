@@ -12,7 +12,6 @@ import { toUIMessages, uiMessageText } from "@/lib/chat/messages";
 import { addMessage, getSession } from "@/lib/db/queries";
 import {
   buildContext,
-  maybeSummarizeSession,
   rememberExchange,
 } from "@/lib/memory";
 import { coachTools } from "@/lib/tools";
@@ -74,12 +73,6 @@ export async function POST(request: Request) {
     role: "user",
     content: uiMessageText(incoming),
   });
-
-  try {
-    await maybeSummarizeSession(sessionId);
-  } catch (error) {
-    console.error("[chat] summarization failed:", error);
-  }
 
   const { system, window } = await buildContext(sessionId);
   const history = toUIMessages(window);
