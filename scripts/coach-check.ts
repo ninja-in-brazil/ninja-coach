@@ -35,9 +35,8 @@ async function main() {
 
     // Import after DATABASE_PATH is set so the singleton picks up the temp DB.
     const {
-      COACH_PERSONA,
-      WEEKLY_CHECKING_STRUCTURE,
-      DAILY_CHECKING_STRUCTURE,
+      WEEKLY_CHECKIN_PROMPT,
+      DAILY_CHECKIN_PROMPT,
     } = await import("../src/lib/coach/persona");
     const { buildContext } = await import("../src/lib/memory");
     const {
@@ -55,17 +54,17 @@ async function main() {
     });
     assert.equal(weeklySession.kind, "weekly_checkin");
 
-    // 2. Weekly check-in structure injected; no recap while nothing has history.
+    // 2. Weekly check-in prompt injected; no recap while nothing has history.
     const soloCtx = await buildContext(weeklySession.id);
-    assert.ok(soloCtx.system.includes(WEEKLY_CHECKING_STRUCTURE));
-    assert.ok(!soloCtx.system.includes("Since last session"));
-    console.log("[ok] weekly check-in structure injected, no empty recap");
+    assert.ok(soloCtx.system.includes(WEEKLY_CHECKIN_PROMPT));
+    assert.ok(!soloCtx.system.includes("</last_session_summary>"));
+    console.log("[ok] weekly check-in prompt injected, no empty recap");
 
-    // 3. Daily check-in structure injected; no recap while nothing has history.
+    // 3. Daily check-in prompt injected; no recap while nothing has history.
     const soloDailyCtx = await buildContext(dailySession.id);
-    assert.ok(soloDailyCtx.system.includes(DAILY_CHECKING_STRUCTURE));
-    assert.ok(!soloDailyCtx.system.includes("Since last session"));
-    console.log("[ok] daily check-in structure injected, no empty recap");
+    assert.ok(soloDailyCtx.system.includes(DAILY_CHECKIN_PROMPT));
+    assert.ok(!soloDailyCtx.system.includes("</last_session_summary>"));
+    console.log("[ok] daily check-in prompt injected, no empty recap");
 
     // getMostRecentSession excludes the current one and picks latest activity.
     addMessage({
@@ -83,18 +82,33 @@ async function main() {
       content: "Just checking in about my day.",
     });
     const dailyCtx = await buildContext(dailySession.id);
-    assert.ok(dailyCtx.system.startsWith(COACH_PERSONA));
-    assert.ok(/ask good questions/i.test(dailyCtx.system));
+    assert.ok(dailyCtx.system.startsWith(DAILY_CHECKIN_PROMPT));
+    assert.ok(/one question per message/i.test(dailyCtx.system));
     assert.ok(/unprompted/i.test(dailyCtx.system));
-    assert.ok(!dailyCtx.system.includes(WEEKLY_CHECKING_STRUCTURE));
-    assert.ok(dailyCtx.system.includes(DAILY_CHECKING_STRUCTURE));
+    assert.ok(!dailyCtx.system.includes(WEEKLY_CHECKIN_PROMPT));
     assert.ok(
-      /search_memory/i.test(dailyCtx.system),
-      "persona should mention search_memory tool",
+      !/create_goal|update_goal|complete_goal|delete_goal/i.test(dailyCtx.system),
+      "daily prompt should not mention goal mutation tools",
     );
     assert.ok(
-      /list_goals/i.test(dailyCtx.system),
-      "persona should mention list_goals tool",
+      !/search_memory/i.test(dailyCtx.system),
+      "persona should not mention search_memory tool",
+    );
+    assert.ok(
+      !/get_session_summary/i.test(dailyCtx.system),
+      "persona should not mention get_session_summary tool",
+    );
+    assert.ok(
+      !/list_goals/i.test(dailyCtx.system),
+      "persona should not mention list_goals tool",
+    );
+    assert.ok(
+      dailyCtx.system.includes("<active_goals>No active goals.</active_goals>"),
+      "daily context should preload active goals",
+    );
+    assert.ok(
+      !/list_todos|create_todo|update_todo|remove_todo/i.test(dailyCtx.system),
+      "persona should not mention todo tools",
     );
     console.log("[ok] daily sessions get persona with tool hints and daily flow");
 
@@ -112,8 +126,11 @@ async function main() {
       content: "Good plan. Report back next week.",
     });
 
-    const recapCtx = await buildContext(recapCheckin.id);
-    assert.ok(recapCtx.system.includes("Since last session"));
+    const recapCtx = await buildContext(recapCheckin.id, {
+      summarize: async () => "User committed to running three times next week.",
+    });
+    assert.ok(recapCtx.system.includes("<last_session_summary>\n"));
+    assert.ok(recapCtx.system.includes("\n</last_session_summary>"));
     assert.ok(
       recapCtx.system.includes("running three times"),
       "recap missing prior-session content",
@@ -131,6 +148,10 @@ async function main() {
         content: "SUMMARY-RECAP: user is marathon training.",
         coveredMessages: 2,
       })
+      .onConflictDoUpdate({
+        target: summaries.sessionId,
+        set: { content: "SUMMARY-RECAP: user is marathon training." },
+      })
       .run();
 
     // Touch prior so it's the most recent session for summaryCheckin's recap.
@@ -144,11 +165,25 @@ async function main() {
       kind: "weekly_checkin",
       title: "Next week",
     });
+    const { applyGoalOps } = await import("../src/lib/goals");
+    const [createdGoal] = applyGoalOps([
+      {
+        op: "create",
+        title: "Run 5k",
+        description: "Three times a week",
+      },
+    ]);
     const summaryCtx = await buildContext(summaryCheckin.id);
     assert.ok(summaryCtx.system.includes("SUMMARY-RECAP"));
     assert.ok(
       !summaryCtx.system.includes("Report back next week."),
       "recap used raw transcript despite existing summary",
+    );
+    assert.ok(
+      summaryCtx.system.includes(
+        `<active_goals>\n  <goal id="${createdGoal!.id}"><title>Run 5k</title><description>Three times a week</description></goal>\n</active_goals>`,
+      ),
+      "active goals should be wrapped in XML <goal> elements",
     );
     console.log("[ok] recap prefers compacted summary over transcript");
 
@@ -159,11 +194,11 @@ async function main() {
       "wins, misses",
     ] as const) {
       assert.ok(
-        WEEKLY_CHECKING_STRUCTURE.toLowerCase().includes(part),
-        `weekly structure missing "${part}"`,
+        WEEKLY_CHECKIN_PROMPT.toLowerCase().includes(part),
+        `weekly prompt missing "${part}"`,
       );
     }
-    assert.match(WEEKLY_CHECKING_STRUCTURE, /one question per message/i);
+    assert.match(WEEKLY_CHECKIN_PROMPT, /one question per message/i);
 
     for (const part of [
       "top priorities",
@@ -171,12 +206,19 @@ async function main() {
       "commitments for today",
     ] as const) {
       assert.ok(
-        DAILY_CHECKING_STRUCTURE.toLowerCase().includes(part),
-        `daily structure missing "${part}"`,
+        DAILY_CHECKIN_PROMPT.toLowerCase().includes(part),
+        `daily prompt missing "${part}"`,
       );
     }
-    assert.match(DAILY_CHECKING_STRUCTURE, /one question per message/i);
-    console.log("[ok] check-in structures verified");
+    assert.match(DAILY_CHECKIN_PROMPT, /one question per message/i);
+    console.log("[ok] check-in prompts verified");
+
+    // 8. Missing/unknown session kind throws.
+    await assert.rejects(
+      () => buildContext("nonexistent-session-id"),
+      /Unsupported or missing session kind/,
+    );
+    console.log("[ok] missing session kind throws");
 
     console.log("\nCoach check passed.");
   } finally {

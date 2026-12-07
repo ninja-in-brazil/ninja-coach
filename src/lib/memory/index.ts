@@ -7,15 +7,15 @@ import { eq } from "drizzle-orm";
 
 import { getModel } from "../ai";
 import {
-  COACH_PERSONA,
-  DAILY_CHECKING_STRUCTURE,
-  WEEKLY_CHECKING_STRUCTURE,
+  DAILY_CHECKIN_PROMPT,
+  WEEKLY_CHECKIN_PROMPT,
 } from "../coach/persona";
 import { db } from "../db";
 import {
   getMessages,
   getMostRecentSession,
   getSession,
+  listGoals,
 } from "../db/queries";
 import {
   summaries,
@@ -25,13 +25,10 @@ import {
 import { insertEmbedding } from "../db/vector-search";
 import { embed } from "../embeddings";
 
-export const VERBATIM_WINDOW = 16;
-export const SUMMARIZE_CHUNK = 8;
-
 const SUMMARIZER_PROMPT =
-  "Summarize the following coaching conversation as a compact third-person " +
-  "recap. Preserve goals, commitments, progress numbers, and personal facts " +
-  "the coach would need later. Reply with the summary only, no preamble.";
+  "Summarize the following coaching conversation in 1-2 short sentences " +
+  "as a compact third-person recap. Preserve key goals, commitments, and " +
+  "progress. Reply with the summary only, no preamble.";
 
 export type SummarizeFn = (transcript: string) => Promise<string>;
 
@@ -88,110 +85,108 @@ async function defaultSummarize(transcript: string): Promise<string> {
 }
 
 /**
- * Compacts history older than the verbatim window into a per-session
- * summary. Runs lazily: only when at least SUMMARIZE_CHUNK uncovered
- * messages have piled up past the window.
+ * Summarizes a completed/prior session once and caches it in `summaries`.
+ * Returns the cached summary if one already exists.
  */
-export async function maybeSummarizeSession(
+async function ensureSessionSummary(
   sessionId: string,
   options: { summarize?: SummarizeFn } = {},
 ): Promise<Summary | undefined> {
-  const history = getMessages(sessionId);
-  const targetCoverage = history.length - VERBATIM_WINDOW;
-  if (targetCoverage <= 0) {
-    return getSummary(sessionId);
-  }
-
   const existing = getSummary(sessionId);
-  const covered = existing?.coveredMessages ?? 0;
-  if (targetCoverage - covered < SUMMARIZE_CHUNK) {
+  if (existing) {
     return existing;
   }
 
+  const history = getMessages(sessionId);
+  if (history.length === 0) {
+    return undefined;
+  }
+
   const summarize = options.summarize ?? defaultSummarize;
-  const content = await summarize(
-    formatTranscript(history.slice(0, targetCoverage)),
-  );
+  const content = await summarize(formatTranscript(history));
   if (!content) {
     throw new Error("Session summarizer returned empty output.");
   }
 
-  if (existing) {
-    return db
-      .update(summaries)
-      .set({ content, coveredMessages: targetCoverage, updatedAt: new Date() })
-      .where(eq(summaries.id, existing.id))
-      .returning()
-      .get();
-  }
   return db
     .insert(summaries)
     .values({
       id: randomUUID(),
       sessionId,
       content,
-      coveredMessages: targetCoverage,
+      coveredMessages: history.length,
     })
     .returning()
     .get();
 }
 
-const RECAP_MESSAGE_COUNT = 6;
-
-function lastSessionRecap(currentSessionId: string): string | undefined {
+async function lastSessionRecap(
+  currentSessionId: string,
+  options: { summarize?: SummarizeFn } = {},
+): Promise<string | undefined> {
   const prior = getMostRecentSession(currentSessionId);
   if (!prior) {
     return undefined;
   }
 
-  const summary = getSummary(prior.id);
-  if (summary) {
-    return summary.content;
+  try {
+    const summary = await ensureSessionSummary(prior.id, options);
+    if (summary) {
+      return summary.content;
+    }
+  } catch (error) {
+    console.error("[memory] prior session summarization failed:", error);
   }
 
-  const recent = getMessages(prior.id).slice(-RECAP_MESSAGE_COUNT);
-  if (recent.length === 0) {
-    return undefined;
-  }
-  return formatTranscript(recent);
+  return undefined;
 }
 
 export interface BuiltContext {
   system: string;
-  /** Messages sent verbatim; always bounded by VERBATIM_WINDOW. */
+  /** Full message history for the current session. */
   window: Message[];
 }
 
 /**
  * Builds the context for the next turn: persona + (for check-in sessions)
- * structure and a recap of the most recent prior session + summary of
- * compacted history + the verbatim window.
+ * structure and a static recap of the most recent prior session + full
+ * current-session message history.
  */
-export async function buildContext(sessionId: string): Promise<BuiltContext> {
+export async function buildContext(
+  sessionId: string,
+  options: { summarize?: SummarizeFn } = {},
+): Promise<BuiltContext> {
   const session = getSession(sessionId);
-  const history = getMessages(sessionId);
-  const window = history.slice(-VERBATIM_WINDOW);
+  const window = getMessages(sessionId);
 
-  const sections = [COACH_PERSONA];
+  const sections: string[] = [];
 
   if (session?.kind === "weekly_checkin") {
-    sections.push(WEEKLY_CHECKING_STRUCTURE);
-    const recap = lastSessionRecap(sessionId);
-    if (recap) {
-      sections.push(`Since last session:\n${recap}`);
-    }
+    sections.push(WEEKLY_CHECKIN_PROMPT);
   } else if (session?.kind === "daily_checkin") {
-    sections.push(DAILY_CHECKING_STRUCTURE);
-    const recap = lastSessionRecap(sessionId);
-    if (recap) {
-      sections.push(`Since last session:\n${recap}`);
-    }
+    sections.push(DAILY_CHECKIN_PROMPT);
+  } else {
+    throw new Error(`Unsupported or missing session kind: ${session?.kind}`);
   }
 
-  const summary = getSummary(sessionId);
-  if (summary) {
-    sections.push(`Earlier in this conversation:\n${summary.content}`);
+  const recap = await lastSessionRecap(sessionId, options);
+  if (recap) {
+    sections.push(`<last_session_summary>\n${recap}\n</last_session_summary>`);
   }
+
+  const activeGoals = listGoals("active");
+  const goalsSection =
+    activeGoals.length === 0
+      ? "<active_goals>No active goals.</active_goals>"
+      : `<active_goals>\n${activeGoals
+          .map((g) => {
+            const desc = g.description
+              ? `<description>${g.description}</description>`
+              : "";
+            return `  <goal id="${g.id}"><title>${g.title}</title>${desc}</goal>`;
+          })
+          .join("\n")}\n</active_goals>`;
+  sections.push(goalsSection);
 
   return { system: sections.join("\n\n"), window };
 }

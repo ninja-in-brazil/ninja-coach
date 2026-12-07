@@ -12,6 +12,9 @@ export async function GET(request: Request) {
     result = streamText({
       model: getModel(),
       prompt,
+      telemetry: {
+        functionId: "ai-test",
+      },
       onError({ error }) {
         console.error("[ai-test] streaming error:", error);
       },

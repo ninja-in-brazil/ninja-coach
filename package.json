@@ -14,18 +14,20 @@
     "vector:check": "NODE_OPTIONS=--conditions=react-server tsx scripts/vector-check.ts",
     "memory:check": "NODE_OPTIONS=--conditions=react-server tsx scripts/memory-check.ts",
     "coach:check": "NODE_OPTIONS=--conditions=react-server tsx scripts/coach-check.ts",
-    "goals:check": "NODE_OPTIONS=--conditions=react-server tsx scripts/goals-check.ts",
-    "todos:check": "NODE_OPTIONS=--conditions=react-server tsx scripts/todos-check.ts"
+    "goals:check": "NODE_OPTIONS=--conditions=react-server tsx scripts/goals-check.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.51",
     "@ai-sdk/groq": "^4.0.31",
     "@ai-sdk/openai": "^4.0.71",
+    "@ai-sdk/otel": "^1.0.79",
     "@ai-sdk/react": "^4.0.82",
     "@huggingface/transformers": "^4.2.0",
+    "@vercel/otel": "^2.3.0",
     "ai": "^7.0.79",
     "better-sqlite3": "^13.0.3",
     "drizzle-orm": "^0.45.2",
+    "logfire": "^0.27.0",
     "next": "16.3.3",
     "react": "19.2.8",
     "react-dom": "19.2.8",

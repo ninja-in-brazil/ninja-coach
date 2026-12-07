@@ -12,7 +12,6 @@ import { toUIMessages, uiMessageText } from "@/lib/chat/messages";
 import { addMessage, getSession } from "@/lib/db/queries";
 import {
   buildContext,
-  maybeSummarizeSession,
   rememberExchange,
 } from "@/lib/memory";
 import { coachTools } from "@/lib/tools";
@@ -75,21 +74,21 @@ export async function POST(request: Request) {
     content: uiMessageText(incoming),
   });
 
-  try {
-    await maybeSummarizeSession(sessionId);
-  } catch (error) {
-    console.error("[chat] summarization failed:", error);
-  }
-
   const { system, window } = await buildContext(sessionId);
   const history = toUIMessages(window);
+
+  const isWeekly = getSession(sessionId)?.kind === "weekly_checkin";
+  const enableTools = isWeekly && history.length > 1;
 
   const result = streamText({
     model,
     system,
     messages: await convertToModelMessages(history),
-    tools: coachTools,
+    ...(enableTools ? { tools: coachTools } : {}),
     stopWhen: isStepCount(8),
+    telemetry: {
+      functionId: "coach-chat",
+    },
     onError({ error }) {
       console.error("[chat] streaming error:", error);
     },
