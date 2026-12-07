@@ -11,55 +11,40 @@ const OPENAI = {
     createOpenAI({ apiKey, baseURL: baseUrl }).chat(modelId),
 };
 
-function tryParseRawToolCall(
-  text: string,
-): { toolName: string; input: string } | undefined {
-  const trimmed = text.trim();
-
-  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-    try {
-      const parsed = JSON.parse(trimmed) as Record<string, unknown>;
-      if (
-        parsed.type === "function" &&
-        typeof parsed.name === "string" &&
-        parsed.name.length > 0 &&
-        typeof parsed.parameters === "object" &&
-        parsed.parameters !== null
-      ) {
-        return {
-          toolName: parsed.name.toLowerCase(),
-          input: JSON.stringify(parsed.parameters),
-        };
-      }
-    } catch {
-      return undefined;
-    }
-    return undefined;
+function normalizeParameters(
+  params: Record<string, unknown>,
+): Record<string, unknown> {
+  const normalized: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(params)) {
+    normalized[key] = value === "null" ? null : value;
   }
-
-  const match = trimmed.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s+(\{[\s\S]*\})$/);
-  if (match) {
-    const [, rawName, jsonStr] = match;
-    try {
-      const parsed = JSON.parse(jsonStr) as unknown;
-      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-        return {
-          toolName: rawName.toLowerCase(),
-          input: JSON.stringify(parsed),
-        };
-      }
-    } catch {
-      return undefined;
-    }
-  }
-
-  return undefined;
+  return normalized;
 }
 
-function couldBeRawToolCallPrefix(trimmed: string): boolean {
-  if (trimmed.length === 0) return true;
-  if (trimmed.startsWith("{")) return true;
-  return /^[a-zA-Z_][a-zA-Z0-9_]*(\s+(\{[\s\S]*)?)?$/.test(trimmed);
+function tryParseRawToolCallJson(
+  jsonStr: string,
+): { toolName: string; input: string } | undefined {
+  try {
+    const parsed = JSON.parse(jsonStr) as Record<string, unknown>;
+    if (
+      parsed.type === "function" &&
+      typeof parsed.name === "string" &&
+      parsed.name.length > 0 &&
+      typeof parsed.parameters === "object" &&
+      parsed.parameters !== null &&
+      !Array.isArray(parsed.parameters)
+    ) {
+      return {
+        toolName: parsed.name.toLowerCase(),
+        input: JSON.stringify(
+          normalizeParameters(parsed.parameters as Record<string, unknown>),
+        ),
+      };
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
 
 export function getModel(): LanguageModel {
@@ -88,57 +73,123 @@ export function getModel(): LanguageModel {
     middleware: {
       wrapStream: async ({ doStream }) => {
         const { stream, ...rest } = await doStream();
-        let bufferedText = "";
-        let buffering = false;
         let currentTextId: string | undefined;
+        let textStarted = false;
+        let jsonBuffer = "";
+        let depth = 0;
+        let inString = false;
+        let escape = false;
+        let afterToolCall = false;
+        let callIndex = 0;
+
+        const emitText = (
+          controller: TransformStreamDefaultController<unknown>,
+          delta: string,
+        ) => {
+          if (!delta) return;
+          if (!textStarted && currentTextId) {
+            controller.enqueue({ type: "text-start", id: currentTextId });
+            textStarted = true;
+          }
+          controller.enqueue({
+            type: "text-delta",
+            id: currentTextId!,
+            delta,
+          });
+        };
 
         const transformed = stream.pipeThrough(
           new TransformStream({
             transform(chunk, controller) {
               if (chunk.type === "text-start") {
                 currentTextId = chunk.id;
-                bufferedText = "";
-                buffering = true;
+                textStarted = false;
+                jsonBuffer = "";
+                depth = 0;
+                inString = false;
+                escape = false;
+                afterToolCall = false;
                 return;
               }
 
-              if (chunk.type === "text-delta" && buffering) {
-                bufferedText += chunk.delta;
-                // If it clearly isn't a raw tool call, flush immediately so normal replies stream token-by-token.
-                const trimmed = bufferedText.trimStart();
-                if (!couldBeRawToolCallPrefix(trimmed)) {
-                  buffering = false;
-                  controller.enqueue({ type: "text-start", id: currentTextId! });
-                  controller.enqueue({
-                    type: "text-delta",
-                    id: currentTextId!,
-                    delta: bufferedText,
-                  });
-                  bufferedText = "";
+              if (chunk.type === "text-delta") {
+                const delta = chunk.delta as string;
+                let plainStart = 0;
+
+                for (let i = 0; i < delta.length; i++) {
+                  const ch = delta[i];
+
+                  if (depth > 0) {
+                    jsonBuffer += ch;
+                    if (escape) {
+                      escape = false;
+                    } else if (ch === "\\") {
+                      escape = true;
+                    } else if (ch === '"') {
+                      inString = !inString;
+                    } else if (!inString) {
+                      if (ch === "{") {
+                        depth++;
+                      } else if (ch === "}") {
+                        depth--;
+                        if (depth === 0) {
+                          const parsed = tryParseRawToolCallJson(jsonBuffer);
+                          if (parsed) {
+                            controller.enqueue({
+                              type: "tool-call",
+                              toolCallId: `raw_${Date.now()}_${callIndex++}`,
+                              toolName: parsed.toolName,
+                              input: parsed.input,
+                            });
+                            afterToolCall = true;
+                          } else {
+                            emitText(controller, jsonBuffer);
+                            afterToolCall = false;
+                          }
+                          jsonBuffer = "";
+                          plainStart = i + 1;
+                        }
+                      }
+                    }
+                    continue;
+                  }
+
+                  if (afterToolCall) {
+                    if (ch === ";" || ch === " " || ch === "\n" || ch === "\r" || ch === "\t") {
+                      plainStart = i + 1;
+                      continue;
+                    }
+                    afterToolCall = false;
+                  }
+
+                  if (ch === "{") {
+                    if (i > plainStart) {
+                      emitText(controller, delta.slice(plainStart, i));
+                    }
+                    jsonBuffer = "{";
+                    depth = 1;
+                    inString = false;
+                    escape = false;
+                    plainStart = i + 1;
+                  }
+                }
+
+                if (depth === 0 && plainStart < delta.length) {
+                  emitText(controller, delta.slice(plainStart));
                 }
                 return;
               }
 
-              if (chunk.type === "text-end" && buffering) {
-                buffering = false;
-                const parsed = tryParseRawToolCall(bufferedText);
-                if (parsed) {
-                  controller.enqueue({
-                    type: "tool-call",
-                    toolCallId: `raw_${Date.now()}`,
-                    toolName: parsed.toolName,
-                    input: parsed.input,
-                  });
-                } else {
-                  controller.enqueue({ type: "text-start", id: currentTextId! });
-                  controller.enqueue({
-                    type: "text-delta",
-                    id: currentTextId!,
-                    delta: bufferedText,
-                  });
+              if (chunk.type === "text-end") {
+                if (jsonBuffer) {
+                  emitText(controller, jsonBuffer);
+                  jsonBuffer = "";
+                  depth = 0;
+                }
+                if (textStarted) {
                   controller.enqueue(chunk);
+                  textStarted = false;
                 }
-                bufferedText = "";
                 return;
               }
 
