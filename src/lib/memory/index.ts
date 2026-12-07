@@ -171,19 +171,21 @@ export async function buildContext(
 
   const recap = await lastSessionRecap(sessionId, options);
   if (recap) {
-    sections.push(`Since last session:\n${recap}`);
+    sections.push(`<last_session_summary>\n${recap}\n</last_session_summary>`);
   }
 
   const activeGoals = listGoals("active");
   const goalsSection =
     activeGoals.length === 0
-      ? "Active goals:\nNo active goals."
-      : `Active goals:\n${activeGoals
-          .map(
-            (g) =>
-              `- ${g.id}: ${g.title}${g.description ? ` — ${g.description}` : ""}`,
-          )
-          .join("\n")}`;
+      ? "<active_goals>No active goals.</active_goals>"
+      : `<active_goals>\n${activeGoals
+          .map((g) => {
+            const desc = g.description
+              ? `<description>${g.description}</description>`
+              : "";
+            return `  <goal id="${g.id}"><title>${g.title}</title>${desc}</goal>`;
+          })
+          .join("\n")}\n</active_goals>`;
   sections.push(goalsSection);
 
   return { system: sections.join("\n\n"), window };

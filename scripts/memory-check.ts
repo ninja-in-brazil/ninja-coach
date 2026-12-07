@@ -121,7 +121,7 @@ async function main() {
 
     const firstTurn = await buildContext(checkinSession.id, { summarize: stub });
     assert.equal(summarizeCalls, 1);
-    assert.ok(firstTurn.system.includes("Since last session:\nSUMMARY-STUB(1)"));
+    assert.ok(firstTurn.system.includes("<last_session_summary>\nSUMMARY-STUB(1)"));
 
     // Subsequent turns in the same session reuse the cached summary and keep system static.
     addMessage({

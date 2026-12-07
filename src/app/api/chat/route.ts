@@ -77,11 +77,13 @@ export async function POST(request: Request) {
   const { system, window } = await buildContext(sessionId);
   const history = toUIMessages(window);
 
+  const isWeekly = getSession(sessionId)?.kind === "weekly_checkin";
+
   const result = streamText({
     model,
     system,
     messages: await convertToModelMessages(history),
-    tools: coachTools,
+    ...(isWeekly ? { tools: coachTools } : {}),
     stopWhen: isStepCount(8),
     telemetry: {
       functionId: "coach-chat",

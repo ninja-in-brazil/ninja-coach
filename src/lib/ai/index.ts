@@ -26,18 +26,26 @@ function tryParseRawToolCallJson(
 ): { toolName: string; input: string } | undefined {
   try {
     const parsed = JSON.parse(jsonStr) as Record<string, unknown>;
+    if (parsed.type !== "function") return undefined;
+
+    const fn =
+      typeof parsed.function === "object" &&
+      parsed.function !== null &&
+      !Array.isArray(parsed.function)
+        ? (parsed.function as Record<string, unknown>)
+        : parsed;
+
     if (
-      parsed.type === "function" &&
-      typeof parsed.name === "string" &&
-      parsed.name.length > 0 &&
-      typeof parsed.parameters === "object" &&
-      parsed.parameters !== null &&
-      !Array.isArray(parsed.parameters)
+      typeof fn.name === "string" &&
+      fn.name.length > 0 &&
+      typeof fn.parameters === "object" &&
+      fn.parameters !== null &&
+      !Array.isArray(fn.parameters)
     ) {
       return {
-        toolName: parsed.name.toLowerCase(),
+        toolName: fn.name.toLowerCase(),
         input: JSON.stringify(
-          normalizeParameters(parsed.parameters as Record<string, unknown>),
+          normalizeParameters(fn.parameters as Record<string, unknown>),
         ),
       };
     }
