@@ -83,7 +83,7 @@ async function main() {
     });
     const dailyCtx = await buildContext(dailySession.id);
     assert.ok(dailyCtx.system.startsWith(DAILY_CHECKIN_PROMPT));
-    assert.ok(/ask good questions/i.test(dailyCtx.system));
+    assert.ok(/one question per message/i.test(dailyCtx.system));
     assert.ok(/unprompted/i.test(dailyCtx.system));
     assert.ok(!dailyCtx.system.includes(WEEKLY_CHECKIN_PROMPT));
     assert.ok(
