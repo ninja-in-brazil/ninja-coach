@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
 import { GoalsSidebar } from "@/components/goals-sidebar";
 import { SessionsSidebar } from "@/components/sessions-sidebar";
-import { TodosSidebar } from "@/components/todos-sidebar";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -64,7 +63,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <main className="flex min-h-0 min-w-0 flex-1 flex-col">{children}</main>
           <aside className="hidden min-h-0 w-64 shrink-0 space-y-4 overflow-y-auto py-8 pr-6 xl:block">
             <GoalsSidebar />
-            <TodosSidebar />
           </aside>
         </div>
       </body>

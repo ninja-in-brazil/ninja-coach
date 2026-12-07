@@ -100,6 +100,10 @@ async function main() {
       /list_goals/i.test(dailyCtx.system),
       "persona should mention list_goals tool",
     );
+    assert.ok(
+      !/list_todos|create_todo|update_todo|remove_todo/i.test(dailyCtx.system),
+      "persona should not mention todo tools",
+    );
     console.log("[ok] daily sessions get persona with tool hints and daily flow");
 
     // 5. Recap grounded in the most recent prior session's messages.

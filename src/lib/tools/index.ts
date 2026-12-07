@@ -10,14 +10,10 @@ import {
   getSession,
   listGoals,
   createGoal,
+  updateGoal,
   updateGoalStatus,
   getGoal,
   deleteGoal,
-  createTodo,
-  getTodo,
-  listTodos,
-  updateTodo,
-  deleteTodo,
 } from "../db/queries";
 import { getSummary } from "../memory";
 import { searchEmbeddings } from "../db/vector-search";
@@ -78,41 +74,6 @@ export const coachToolInputSchemas = {
   delete_goal: z.object({
     id: z.string().describe("Goal id"),
   }),
-
-  list_todos: z.object({
-    goalId: z.string().nullish().describe("Filter by goal id"),
-    status: z
-      .enum(["active", "completed"])
-      .nullish()
-      .describe("Filter by todo status. Omit for all todos."),
-  }),
-
-  create_todo: z.object({
-    goalId: z.string().describe("Id of the goal this todo belongs to"),
-    title: z.string().describe("Todo title"),
-    description: z
-      .string()
-      .nullish()
-      .describe("Optional todo description or details"),
-  }),
-
-  update_todo: z.object({
-    id: z.string().describe("Todo id"),
-    title: z.string().nullish().describe("New title"),
-    description: z
-      .string()
-      .nullable()
-      .optional()
-      .describe("New description (null to clear)"),
-    status: z
-      .enum(["active", "completed"])
-      .nullish()
-      .describe("New status"),
-  }),
-
-  remove_todo: z.object({
-    id: z.string().describe("Todo id"),
-  }),
 } as const;
 
 export const coachTools = {
@@ -156,10 +117,11 @@ export const coachTools = {
       if (!existing) {
         return `Goal ${input.id} not found.`;
       }
-      const updated = updateGoalStatus(
-        input.id,
-        input.status ?? existing.status,
-      );
+      const updated = updateGoal(input.id, {
+        title: input.title ?? undefined,
+        description: input.description,
+        status: input.status ?? undefined,
+      });
       if (!updated) {
         return `Failed to update goal ${input.id}.`;
       }
@@ -198,89 +160,6 @@ export const coachTools = {
         return `Failed to delete goal ${input.id}.`;
       }
       return `Deleted goal: ${existing.title}`;
-    },
-  }),
-
-  list_todos: tool({
-    description:
-      "Fetch the user's todos. Returns all open todos unless a goal id or status filter is specified. Todos are the concrete next actions tied to a goal.",
-    inputSchema: zodSchema(coachToolInputSchemas.list_todos),
-    execute: async (input) => {
-      let todos = listTodos({
-        goalId: input.goalId ?? undefined,
-        status: input.status ?? undefined,
-      });
-
-      if (!input.status) {
-        todos = todos.filter((t) => t.status !== "completed");
-      }
-
-      if (todos.length === 0) {
-        return "No todos found.";
-      }
-      return todos
-        .map(
-          (t) =>
-            `- [${t.status}] ${t.id}: ${t.title} (goal: ${t.goalId})${t.description ? ` — ${t.description}` : ""}`,
-        )
-        .join("\n");
-    },
-  }),
-
-  create_todo: tool({
-    description:
-      "Create a new todo for an existing goal. Use when the user commits to a concrete next action under a goal. Call create_goal first if the goal does not exist yet.",
-    inputSchema: zodSchema(coachToolInputSchemas.create_todo),
-    execute: async (input) => {
-      const goal = getGoal(input.goalId);
-      if (!goal) {
-        return `Goal ${input.goalId} not found. Create the goal first with create_goal.`;
-      }
-      const todo = createTodo({
-        goalId: input.goalId,
-        title: input.title,
-        description: input.description ?? undefined,
-      });
-      if (!todo) {
-        return `Failed to create todo under goal ${input.goalId}.`;
-      }
-      return `Created todo: ${todo.title} (id: ${todo.id})`;
-    },
-  }),
-
-  update_todo: tool({
-    description:
-      "Update an existing todo's title, description, or status. Use when the user revises a step or finishes it (completed).",
-    inputSchema: zodSchema(coachToolInputSchemas.update_todo),
-    execute: async (input) => {
-      const existing = getTodo(input.id);
-      if (!existing) {
-        return `Todo ${input.id} not found.`;
-      }
-      const updated = updateTodo(input.id, {
-        title: input.title ?? undefined,
-        description: input.description,
-        status: input.status ?? undefined,
-      });
-      if (!updated) {
-        return `Failed to update todo ${input.id}.`;
-      }
-      return `Updated todo: ${updated.title} (status: ${updated.status})`;
-    },
-  }),
-
-  remove_todo: tool({
-    description:
-      "Permanently remove a todo. Use when the user decides a step is no longer relevant. For finishing a step, use update_todo with status completed instead.",
-    inputSchema: zodSchema(coachToolInputSchemas.remove_todo),
-    execute: async (input) => {
-      if (!getTodo(input.id)) {
-        return `Todo ${input.id} not found.`;
-      }
-      if (!deleteTodo(input.id)) {
-        return `Failed to remove todo ${input.id}.`;
-      }
-      return `Removed todo ${input.id}.`;
     },
   }),
 };

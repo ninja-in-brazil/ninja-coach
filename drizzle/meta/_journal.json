@@ -36,6 +36,13 @@
       "when": 1787861579971,
       "tag": "0004_loud_kabuki",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796617924562,
+      "tag": "0005_clammy_sleepwalker",
+      "breakpoints": true
     }
   ]
 }
