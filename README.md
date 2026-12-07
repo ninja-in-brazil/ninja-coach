@@ -16,7 +16,15 @@ Ninja Coach is an AI-powered Top Performance Coach designed to help you build hi
 ### Prerequisites
 
 - Node.js installed on your machine.
-- An OpenAI-compatible API endpoint (e.g., standard OpenAI API, or local LLMs via Ollama, vLLM).
+- An OpenAI-compatible API endpoint (e.g., [Bionic](https://lmstudio.ai) serving via its Ollama endpoint, Ollama, vLLM, or standard OpenAI API).
+
+### Local LLM Setup with Bionic (Recommended)
+
+For the best local experience, we recommend running the fine-tuned Ninjutsu coaching model locally:
+
+1. **Install Bionic**: Download and install [Bionic](https://lmstudio.ai).
+2. **Download the model**: Use Bionic's Hugging Face interface to download [`itslenoid/llama3.2-3b-ninjutsu-fused`](https://huggingface.co/itslenoid/llama3.2-3b-ninjutsu-fused).
+3. **Serve via Ollama endpoint**: Load `llama3.2-3b-ninjutsu-fused` and start the local server on the Ollama-compatible endpoint (`http://localhost:1235/v1`).
 
 ### Setup Instructions
 
@@ -36,7 +44,7 @@ Ninja Coach is an AI-powered Top Performance Coach designed to help you build hi
    ```
 
    Open `.env.local` and update the environment variables to match your LLM provider:
-   - `OPENAI_BASE_URL`: The base URL of your OpenAI-compatible API endpoint (e.g., `http://localhost:11434/v1`).
+   - `OPENAI_BASE_URL`: The base URL of your OpenAI-compatible API endpoint (e.g., `http://localhost:1235/v1`).
    - `OPENAI_API_KEY`: The API key for the endpoint (can be a dummy string for local endpoints).
    - `AI_MODEL`: (Optional) The specific model you want to use.
 

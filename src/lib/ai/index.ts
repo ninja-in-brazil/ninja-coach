@@ -4,7 +4,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import type { LanguageModel } from "ai";
 
 const OPENAI = {
-  defaultModel: "Qwen3.6-35B-A3B-NVFP4",
+  defaultModel: "llama3.2-3b-ninjutsu-fused",
   apiKeyEnv: "OPENAI_API_KEY",
   baseUrlEnv: "OPENAI_BASE_URL",
   create: (apiKey: string, modelId: string, baseUrl: string) =>
