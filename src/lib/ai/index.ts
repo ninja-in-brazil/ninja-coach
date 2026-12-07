@@ -30,8 +30,8 @@ function tryParseRawToolCallJson(
 
     const fn =
       typeof parsed.function === "object" &&
-      parsed.function !== null &&
-      !Array.isArray(parsed.function)
+        parsed.function !== null &&
+        !Array.isArray(parsed.function)
         ? (parsed.function as Record<string, unknown>)
         : parsed;
 
@@ -53,6 +53,43 @@ function tryParseRawToolCallJson(
     return undefined;
   }
   return undefined;
+}
+
+const SLASH_TOOL_RE =
+  /^(?:(?:user|assistant|coach)\s+)?\/\s*(create_goal|update_goal|complete_goal|delete_goal)\s+"([^"]+)"(?:\s+(\{[\s\S]*\}))?$/i;
+
+const SLASH_TOOL_PREFIX_RE =
+  /^(?:(?:user|assistant|coach)\s+)?\/\s*(?:create_goal|update_goal|complete_goal|delete_goal)\b/i;
+
+function tryParseSlashToolCall(
+  line: string,
+): { toolName: string; input: string } | undefined {
+  const match = line.trim().match(SLASH_TOOL_RE);
+  if (!match) return undefined;
+
+  const toolName = match[1]!.toLowerCase();
+  const arg = match[2]!;
+  let extra: Record<string, unknown> = {};
+  if (match[3]) {
+    try {
+      const parsed = JSON.parse(match[3]);
+      if (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        !Array.isArray(parsed)
+      ) {
+        extra = normalizeParameters(parsed as Record<string, unknown>);
+      }
+    } catch {
+      return undefined;
+    }
+  }
+
+  const primaryKey = toolName === "create_goal" ? "title" : "id";
+  return {
+    toolName,
+    input: JSON.stringify({ [primaryKey]: arg, ...extra }),
+  };
 }
 
 export function getModel(): LanguageModel {
@@ -84,6 +121,7 @@ export function getModel(): LanguageModel {
         let currentTextId: string | undefined;
         let textStarted = false;
         let jsonBuffer = "";
+        let lineBuffer = "";
         let depth = 0;
         let inString = false;
         let escape = false;
@@ -113,6 +151,7 @@ export function getModel(): LanguageModel {
                 currentTextId = chunk.id;
                 textStarted = false;
                 jsonBuffer = "";
+                lineBuffer = "";
                 depth = 0;
                 inString = false;
                 escape = false;
@@ -122,7 +161,26 @@ export function getModel(): LanguageModel {
 
               if (chunk.type === "text-delta") {
                 const delta = chunk.delta as string;
-                let plainStart = 0;
+
+                const flushLine = (withNewline: boolean) => {
+                  if (!lineBuffer) {
+                    if (withNewline) emitText(controller, "\n");
+                    return;
+                  }
+                  const slashParsed = tryParseSlashToolCall(lineBuffer);
+                  if (slashParsed) {
+                    controller.enqueue({
+                      type: "tool-call",
+                      toolCallId: `raw_${Date.now()}_${callIndex++}`,
+                      toolName: slashParsed.toolName,
+                      input: slashParsed.input,
+                    });
+                    afterToolCall = true;
+                  } else {
+                    emitText(controller, withNewline ? `${lineBuffer}\n` : lineBuffer);
+                  }
+                  lineBuffer = "";
+                };
 
                 for (let i = 0; i < delta.length; i++) {
                   const ch = delta[i];
@@ -155,7 +213,6 @@ export function getModel(): LanguageModel {
                             afterToolCall = false;
                           }
                           jsonBuffer = "";
-                          plainStart = i + 1;
                         }
                       }
                     }
@@ -164,26 +221,29 @@ export function getModel(): LanguageModel {
 
                   if (afterToolCall) {
                     if (ch === ";" || ch === " " || ch === "\n" || ch === "\r" || ch === "\t") {
-                      plainStart = i + 1;
                       continue;
                     }
                     afterToolCall = false;
                   }
 
-                  if (ch === "{") {
-                    if (i > plainStart) {
-                      emitText(controller, delta.slice(plainStart, i));
+                  if (ch === "\n") {
+                    flushLine(true);
+                    continue;
+                  }
+
+                  if (ch === "{" && !SLASH_TOOL_PREFIX_RE.test(lineBuffer.trimStart())) {
+                    if (lineBuffer) {
+                      emitText(controller, lineBuffer);
+                      lineBuffer = "";
                     }
                     jsonBuffer = "{";
                     depth = 1;
                     inString = false;
                     escape = false;
-                    plainStart = i + 1;
+                    continue;
                   }
-                }
 
-                if (depth === 0 && plainStart < delta.length) {
-                  emitText(controller, delta.slice(plainStart));
+                  lineBuffer += ch;
                 }
                 return;
               }
@@ -193,6 +253,20 @@ export function getModel(): LanguageModel {
                   emitText(controller, jsonBuffer);
                   jsonBuffer = "";
                   depth = 0;
+                }
+                if (lineBuffer) {
+                  const slashParsed = tryParseSlashToolCall(lineBuffer);
+                  if (slashParsed) {
+                    controller.enqueue({
+                      type: "tool-call",
+                      toolCallId: `raw_${Date.now()}_${callIndex++}`,
+                      toolName: slashParsed.toolName,
+                      input: slashParsed.input,
+                    });
+                  } else {
+                    emitText(controller, lineBuffer);
+                  }
+                  lineBuffer = "";
                 }
                 if (textStarted) {
                   controller.enqueue(chunk);
