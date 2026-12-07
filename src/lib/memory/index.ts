@@ -26,9 +26,9 @@ import { insertEmbedding } from "../db/vector-search";
 import { embed } from "../embeddings";
 
 const SUMMARIZER_PROMPT =
-  "Summarize the following coaching conversation as a compact third-person " +
-  "recap. Preserve goals, commitments, progress numbers, and personal facts " +
-  "the coach would need later. Reply with the summary only, no preamble.";
+  "Summarize the following coaching conversation in 1-2 short sentences " +
+  "as a compact third-person recap. Preserve key goals, commitments, and " +
+  "progress. Reply with the summary only, no preamble.";
 
 export type SummarizeFn = (transcript: string) => Promise<string>;
 
@@ -120,8 +120,6 @@ async function ensureSessionSummary(
     .get();
 }
 
-const RECAP_MESSAGE_COUNT = 6;
-
 async function lastSessionRecap(
   currentSessionId: string,
   options: { summarize?: SummarizeFn } = {},
@@ -140,11 +138,7 @@ async function lastSessionRecap(
     console.error("[memory] prior session summarization failed:", error);
   }
 
-  const recent = getMessages(prior.id).slice(-RECAP_MESSAGE_COUNT);
-  if (recent.length === 0) {
-    return undefined;
-  }
-  return formatTranscript(recent);
+  return undefined;
 }
 
 export interface BuiltContext {
@@ -169,16 +163,13 @@ export async function buildContext(
 
   if (session?.kind === "weekly_checkin") {
     sections.push(WEEKLY_CHECKING_STRUCTURE);
-    const recap = await lastSessionRecap(sessionId, options);
-    if (recap) {
-      sections.push(`Since last session:\n${recap}`);
-    }
   } else if (session?.kind === "daily_checkin") {
     sections.push(DAILY_CHECKING_STRUCTURE);
-    const recap = await lastSessionRecap(sessionId, options);
-    if (recap) {
-      sections.push(`Since last session:\n${recap}`);
-    }
+  }
+
+  const recap = await lastSessionRecap(sessionId, options);
+  if (recap) {
+    sections.push(`Since last session:\n${recap}`);
   }
 
   return { system: sections.join("\n\n"), window };

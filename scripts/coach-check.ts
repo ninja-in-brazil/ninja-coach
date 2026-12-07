@@ -89,8 +89,12 @@ async function main() {
     assert.ok(!dailyCtx.system.includes(WEEKLY_CHECKING_STRUCTURE));
     assert.ok(dailyCtx.system.includes(DAILY_CHECKING_STRUCTURE));
     assert.ok(
-      /search_memory/i.test(dailyCtx.system),
-      "persona should mention search_memory tool",
+      !/search_memory/i.test(dailyCtx.system),
+      "persona should not mention search_memory tool",
+    );
+    assert.ok(
+      !/get_session_summary/i.test(dailyCtx.system),
+      "persona should not mention get_session_summary tool",
     );
     assert.ok(
       /list_goals/i.test(dailyCtx.system),
@@ -112,7 +116,9 @@ async function main() {
       content: "Good plan. Report back next week.",
     });
 
-    const recapCtx = await buildContext(recapCheckin.id);
+    const recapCtx = await buildContext(recapCheckin.id, {
+      summarize: async () => "User committed to running three times next week.",
+    });
     assert.ok(recapCtx.system.includes("Since last session"));
     assert.ok(
       recapCtx.system.includes("running three times"),
@@ -130,6 +136,10 @@ async function main() {
         sessionId: prior.id,
         content: "SUMMARY-RECAP: user is marathon training.",
         coveredMessages: 2,
+      })
+      .onConflictDoUpdate({
+        target: summaries.sessionId,
+        set: { content: "SUMMARY-RECAP: user is marathon training." },
       })
       .run();
 

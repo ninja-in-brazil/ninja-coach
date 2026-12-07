@@ -80,9 +80,9 @@ async function main() {
     assert.ok(toolNames.includes("update_goal"), "missing update_goal tool");
     assert.ok(toolNames.includes("complete_goal"), "missing complete_goal tool");
     assert.ok(toolNames.includes("delete_goal"), "missing delete_goal tool");
-    assert.ok(toolNames.includes("search_memory"), "missing search_memory tool");
-    assert.ok(toolNames.includes("get_session_summary"), "missing get_session_summary tool");
-    console.log("[ok] all 6 coach tools defined");
+    assert.ok(!toolNames.includes("search_memory"), "search_memory tool should be removed");
+    assert.ok(!toolNames.includes("get_session_summary"), "get_session_summary tool should be removed");
+    console.log("[ok] coach tools defined without memory tools");
 
     // Tool definitions have descriptions.
     for (const [name, t] of Object.entries(coachTools)) {
@@ -116,9 +116,6 @@ async function main() {
     );
     rejects(coachToolInputSchemas.complete_goal, { id: null }, "complete_goal.id");
     rejects(coachToolInputSchemas.delete_goal, { id: null }, "delete_goal.id");
-    acceptsNull(coachToolInputSchemas.search_memory, { query: "x", k: null }, "search_memory.k");
-    rejects(coachToolInputSchemas.search_memory, { query: null }, "search_memory.query");
-    acceptsNull(coachToolInputSchemas.get_session_summary, { sessionId: null }, "get_session_summary.sessionId");
     console.log("[ok] tool schemas tolerate null for optional fields");
 
     console.log("\nGoals check passed.");

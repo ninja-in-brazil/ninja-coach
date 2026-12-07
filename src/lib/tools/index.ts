@@ -79,22 +79,6 @@ export const coachToolInputSchemas = {
     id: z.string().describe("Goal id"),
   }),
 
-  search_memory: z.object({
-    query: z
-      .string()
-      .describe("Search query — typically the user's message or topic"),
-    k: z.number().nullish().describe("Number of results to return (default 4)"),
-  }),
-
-  get_session_summary: z.object({
-    sessionId: z
-      .string()
-      .nullish()
-      .describe(
-        "Session id to summarize. Omit for the most recent prior session.",
-      ),
-  }),
-
   list_todos: z.object({
     goalId: z.string().nullish().describe("Filter by goal id"),
     status: z
@@ -214,69 +198,6 @@ export const coachTools = {
         return `Failed to delete goal ${input.id}.`;
       }
       return `Deleted goal: ${existing.title}`;
-    },
-  }),
-
-  search_memory: tool({
-    description:
-      "Search past coaching conversations for relevant context. Always call early in a session and when the user references something from before.",
-    inputSchema: zodSchema(coachToolInputSchemas.search_memory),
-    execute: async (input) => {
-      const query = input.query.trim();
-      if (!query) {
-        return "No relevant past conversations found.";
-      }
-
-      let vector: number[];
-      try {
-        vector = await embed(query, "query");
-      } catch (error) {
-        return `Memory search failed: ${error instanceof Error ? error.message : "unknown error"}`;
-      }
-
-      const k = input.k ?? 4;
-      const hits = searchEmbeddings(vector, { k });
-      if (hits.length === 0) {
-        return "No relevant past conversations found.";
-      }
-      return hits.map((hit) => `- ${clip(hit.text)}`).join("\n");
-    },
-  }),
-
-  get_session_summary: tool({
-    description:
-      "Get a summary of the current or a recent session for context. Use during check-ins to understand prior progress.",
-    inputSchema: zodSchema(coachToolInputSchemas.get_session_summary),
-    execute: async (input, { context }) => {
-      const currentSessionId = (context as { sessionId?: string } | undefined)
-        ?.sessionId;
-
-      let targetId = input.sessionId;
-      if (!targetId && currentSessionId) {
-        const prior = getMostRecentSession(currentSessionId);
-        targetId = prior?.id;
-      }
-      if (!targetId) {
-        return "No session found.";
-      }
-
-      const session = getSession(targetId);
-      if (!session) {
-        return `Session ${targetId} not found.`;
-      }
-
-      const summary = getSummary(targetId);
-      if (summary) {
-        return summary.content;
-      }
-
-      const messages = getMessages(targetId);
-      if (messages.length === 0) {
-        return "Session has no messages.";
-      }
-
-      const recent = messages.slice(-6);
-      return formatTranscript(recent);
     },
   }),
 
