@@ -4,8 +4,7 @@ import Link from "next/link";
 
 import { useHasActiveGoals } from "@/lib/goals/use-has-active-goals";
 
-const DAILY_DISABLED_TITLE =
-  "Create at least one active goal in a weekly check-in first";
+const DAILY_DISABLED_TITLE = "Create at least one active goal first";
 
 export function NavLinks() {
   const { hasActiveGoals, isLoading } = useHasActiveGoals();
@@ -36,12 +35,6 @@ export function NavLinks() {
           Daily
         </Link>
       )}
-      <Link
-        href="/weekly-checkin"
-        className="rounded-xl border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-      >
-        Weekly
-      </Link>
     </nav>
   );
 }

@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     default: "Ninja Coach",
     template: "%s | Ninja Coach",
   },
-  description: "Your AI life coach — daily and weekly check-ins on goals and progress.",
+  description: "Your AI life coach — daily check-ins on goals and progress.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -58,8 +58,8 @@ async function main() {
     } = await import("../src/lib/db/queries");
 
     // 2. Session + messages round-trip.
-    const session = createSession({ title: "Weekly check-in" });
-    assert.equal(session.title, "Weekly check-in");
+    const session = createSession({ title: "Daily check-in" });
+    assert.equal(session.title, "Daily check-in");
 
     addMessage({
       sessionId: session.id,

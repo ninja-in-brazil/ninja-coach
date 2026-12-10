@@ -35,7 +35,6 @@ async function main() {
 
     // Import after DATABASE_PATH is set so the singleton picks up the temp DB.
     const {
-      WEEKLY_CHECKIN_PROMPT,
       DAILY_CHECKIN_PROMPT,
     } = await import("../src/lib/coach/persona");
     const { buildContext } = await import("../src/lib/memory");
@@ -49,14 +48,14 @@ async function main() {
     const dailySession = createSession();
     assert.equal(dailySession.kind, "daily_checkin");
     const weeklySession = createSession({
-      kind: "weekly_checkin",
+      kind: "daily_checkin",
       title: "Weekly check-in",
     });
-    assert.equal(weeklySession.kind, "weekly_checkin");
+    assert.equal(weeklySession.kind, "daily_checkin");
 
     // 2. Weekly check-in prompt injected; no recap while nothing has history.
     const soloCtx = await buildContext(weeklySession.id);
-    assert.ok(soloCtx.system.includes(WEEKLY_CHECKIN_PROMPT));
+    assert.ok(soloCtx.system.includes(DAILY_CHECKIN_PROMPT));
     assert.ok(!soloCtx.system.includes("</last_session_summary>"));
     console.log("[ok] weekly check-in prompt injected, no empty recap");
 
@@ -85,7 +84,7 @@ async function main() {
     assert.ok(dailyCtx.system.startsWith(DAILY_CHECKIN_PROMPT));
     assert.ok(/one question per message/i.test(dailyCtx.system));
     assert.ok(/unprompted/i.test(dailyCtx.system));
-    assert.ok(!dailyCtx.system.includes(WEEKLY_CHECKIN_PROMPT));
+    assert.ok(dailyCtx.system.includes(DAILY_CHECKIN_PROMPT));
     assert.ok(
       !/create_goal|update_goal|complete_goal|delete_goal/i.test(dailyCtx.system),
       "daily prompt should not mention goal mutation tools",
@@ -113,7 +112,7 @@ async function main() {
     console.log("[ok] daily sessions get persona with tool hints and daily flow");
 
     // 5. Recap grounded in the most recent prior session's messages.
-    const recapCheckin = createSession({ kind: "weekly_checkin", title: "This week" });
+    const recapCheckin = createSession({ kind: "daily_checkin", title: "This week" });
     const prior = createSession({ title: "Last week" });
     addMessage({
       sessionId: prior.id,
@@ -162,7 +161,7 @@ async function main() {
     });
 
     const summaryCheckin = createSession({
-      kind: "weekly_checkin",
+      kind: "daily_checkin",
       title: "Next week",
     });
     const { applyGoalOps } = await import("../src/lib/goals");
@@ -194,11 +193,11 @@ async function main() {
       "wins, misses",
     ] as const) {
       assert.ok(
-        WEEKLY_CHECKIN_PROMPT.toLowerCase().includes(part),
+        DAILY_CHECKIN_PROMPT.toLowerCase().includes(part),
         `weekly prompt missing "${part}"`,
       );
     }
-    assert.match(WEEKLY_CHECKIN_PROMPT, /one question per message/i);
+    assert.match(DAILY_CHECKIN_PROMPT, /one question per message/i);
 
     for (const part of [
       "top priorities",
