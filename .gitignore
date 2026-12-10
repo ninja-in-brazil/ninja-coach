@@ -54,3 +54,6 @@ next-env.d.ts
 
 # opencode local state
 .opencode/
+
+# agent mcp config
+.agents/mcp_config.json

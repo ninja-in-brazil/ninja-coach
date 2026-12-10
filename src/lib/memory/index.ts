@@ -6,10 +6,7 @@ import { generateText } from "ai";
 import { eq } from "drizzle-orm";
 
 import { getModel } from "../ai";
-import {
-  DAILY_CHECKIN_PROMPT,
-  WEEKLY_CHECKIN_PROMPT,
-} from "../coach/persona";
+import { DAILY_CHECKIN_PROMPT } from "../coach/persona";
 import { db } from "../db";
 import {
   getMessages,
@@ -159,11 +156,10 @@ export async function buildContext(
   const session = getSession(sessionId);
   const window = getMessages(sessionId);
 
+  const activeGoals = listGoals("active");
   const sections: string[] = [];
 
-  if (session?.kind === "weekly_checkin") {
-    sections.push(WEEKLY_CHECKIN_PROMPT);
-  } else if (session?.kind === "daily_checkin") {
+  if (session?.kind === "daily_checkin") {
     sections.push(DAILY_CHECKIN_PROMPT);
   } else {
     throw new Error(`Unsupported or missing session kind: ${session?.kind}`);
@@ -174,7 +170,6 @@ export async function buildContext(
     sections.push(`<last_session_summary>\n${recap}\n</last_session_summary>`);
   }
 
-  const activeGoals = listGoals("active");
   const goalsSection =
     activeGoals.length === 0
       ? "<active_goals>No active goals.</active_goals>"

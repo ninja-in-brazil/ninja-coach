@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
 import { GoalsSidebar } from "@/components/goals-sidebar";
+import { NavLinks } from "@/components/nav-links";
 import { SessionsSidebar } from "@/components/sessions-sidebar";
 import "./globals.css";
 
@@ -20,7 +21,7 @@ export const metadata: Metadata = {
     default: "Ninja Coach",
     template: "%s | Ninja Coach",
   },
-  description: "Your AI life coach — daily and weekly check-ins on goals and progress.",
+  description: "Your AI life coach — daily check-ins on goals and progress.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -37,26 +38,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           >
             Ninja Coach
           </Link>
-          <nav className="flex shrink-0 items-center gap-2">
-            <Link
-              href="/new"
-              className="rounded-xl bg-zinc-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-            >
-              New chat
-            </Link>
-            <Link
-              href="/daily-checkin"
-              className="rounded-xl border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-            >
-              Daily
-            </Link>
-            <Link
-              href="/weekly-checkin"
-              className="rounded-xl border border-zinc-300 px-3 py-1.5 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-            >
-              Weekly
-            </Link>
-          </nav>
+          <NavLinks />
         </div>
         <div className="flex min-h-0 flex-1">
           <SessionsSidebar />

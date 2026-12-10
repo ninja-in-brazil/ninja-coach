@@ -7,7 +7,6 @@ Ninja Coach is an AI-powered Top Performance Coach designed to help you build hi
 - **AI Coaching Persona**: A direct, challenging, yet supportive AI coach that helps you stay on track, asks insightful questions, and proactively checks in on your progress.
 - **Goal Management**: Create, update, and complete long-term goals directly through conversations with the coach.
 - **Structured Check-ins**:
-  - **Weekly Check-ins**: Review the past week's progress, assess current goals, and set commitments for the upcoming week.
   - **Daily Check-ins**: Review recent wins, lock in commitments for the day's active goals, and overcome blockers.
 - **Session Memory**: The coach retrieves past conversations to provide contextual and personalized guidance based on your history.
 

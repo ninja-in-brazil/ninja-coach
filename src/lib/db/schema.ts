@@ -7,7 +7,7 @@ const msTimestamp = (name: string) =>
 export const sessions = sqliteTable("sessions", {
   id: text("id").primaryKey(),
   title: text("title").notNull().default("New daily checkin"),
-  kind: text("kind", { enum: ["weekly_checkin", "daily_checkin"] })
+  kind: text("kind", { enum: ["daily_checkin"] })
     .notNull()
     .default("daily_checkin"),
   createdAt: msTimestamp("created_at"),
